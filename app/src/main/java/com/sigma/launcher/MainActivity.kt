@@ -178,7 +178,7 @@ class MainActivity : Activity() {
                     play.setOnClickListener {
                         val v = versions.selectedItem.toString()
                         prefs.edit().putString("version", v).apply()
-                        Toast.makeText(this, "Selected $v", Toast.LENGTH_SHORT).show()
+                      Downloader.start(this, v, play)
                     }
                 }
             } catch (e: Exception) {
