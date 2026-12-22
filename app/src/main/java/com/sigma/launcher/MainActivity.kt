@@ -1,8 +1,8 @@
 package com.sigma.launcher
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -14,15 +14,22 @@ import java.net.URL
 class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun round(vararg colors: Int) = GradientDrawable(
-        GradientDrawable.Orientation.LEFT_RIGHT, colors
-    ).apply { cornerRadius = dp(16).toFloat() }
+    private fun box(c: String) = GradientDrawable().apply {
+        setColor(Color.parseColor(c))
+        cornerRadius = dp(12).toFloat()
+    }
 
-    private fun label(t: String, size: Float, color: String) = TextView(this).apply {
+    private fun label(t: String, size: Float, c: String = "#FFFFFF") = TextView(this).apply {
         text = t
         textSize = size
-        setTextColor(Color.parseColor(color))
+        setTextColor(Color.parseColor(c))
         gravity = Gravity.CENTER
+    }
+
+    private fun column(bg: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(Color.parseColor(bg))
+        setPadding(dp(16), dp(16), dp(16), dp(16))
     }
 
     private fun LinearLayout.put(v: View, h: Int = -2, top: Int = 0) {
@@ -31,44 +38,66 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val card = Color.parseColor("#1C2230")
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(32), dp(32), dp(32), dp(32))
+        val root = LinearLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setBackgroundColor(Color.parseColor("#0E1117"))
+            fitsSystemWindows = true
         }
+        val menu = column("#151A23")
+        val center = column("#0E1117").apply { gravity = Gravity.CENTER }
+        val side = column("#151A23")
 
-        val logo = label("Σ", 56f, "#FFFFFF").apply {
-            background = round(Color.parseColor("#7C3AED"), Color.parseColor("#2563EB"))
+        val pageTitle = label("Σ", 72f, "#8B5CF6")
+        val pageText = label("Welcome to Sigma Launcher", 18f, "#8B93A7")
+        center.put(pageTitle)
+        center.put(pageText, top = 8)
+
+        menu.put(label("Σ Sigma", 22f))
+        val pages = listOf(
+            "🏠  Home" to "Welcome to Sigma Launcher",
+            "🧩  Mods" to "Mods coming soon",
+            "🎮  Controls" to "Touch controls coming soon",
+            "👤  Account" to "Sign in coming soon",
+            "⚙️  Settings" to "Settings coming soon"
+        )
+        val items = mutableListOf<TextView>()
+        pages.forEachIndexed { i, page ->
+            val item = label(page.first, 15f)
+            item.background = box(if (i == 0) "#7C3AED" else "#1C2230")
+            item.setOnClickListener {
+                items.forEach { it.background = box("#1C2230") }
+                item.background = box("#7C3AED")
+                pageTitle.text = if (i == 0) "Σ" else page.first
+                pageTitle.textSize = if (i == 0) 72f else 28f
+                pageText.text = page.second
+            }
+            items.add(item)
+            menu.put(item, dp(42), 8)
         }
-        layout.addView(logo, LinearLayout.LayoutParams(dp(96), dp(96)))
-
-        val title = label("Sigma Launcher", 30f, "#FFFFFF")
-        title.typeface = Typeface.DEFAULT_BOLD
-        layout.put(title, top = 16)
-        layout.put(label("Minecraft Java", 14f, "#8B93A7"), top = 4)
-        layout.put(label("اختار الإصدار ▾", 14f, "#8B93A7"), top = 40)
 
         val versions = Spinner(this).apply {
-            background = round(card, card)
-            setPopupBackgroundDrawable(round(card, card))
-            setPadding(dp(16), 0, dp(16), 0)
+            background = box("#1C2230")
+            setPopupBackgroundDrawable(box("#1C2230"))
         }
-        layout.put(versions, dp(56), 8)
-
         val play = Button(this).apply {
-            text = "جاري التحميل..."
+            text = "Loading..."
             textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            background = round(Color.parseColor("#16A34A"), Color.parseColor("#22C55E"))
+            background = box("#16A34A")
             stateListAnimator = null
             isEnabled = false
         }
-        layout.put(play, dp(64), 16)
-        setContentView(layout)
+        side.put(label("Version", 14f, "#8B93A7"))
+        side.put(versions, dp(52), 8)
+        side.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        side.put(play, dp(64))
+
+        root.addView(ScrollView(this).apply { addView(menu) }, LinearLayout.LayoutParams(dp(180), -1))
+        root.addView(center, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(side, LinearLayout.LayoutParams(dp(220), -1))
+        setContentView(root)
 
         Thread {
             try {
@@ -80,14 +109,14 @@ class MainActivity : Activity() {
                     .map { it.getString("id") }
                 runOnUiThread {
                     versions.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, list)
-                    play.text = "▶  العب"
+                    play.text = "▶  PLAY"
                     play.isEnabled = true
                     play.setOnClickListener {
-                        Toast.makeText(this, "اخترت ${versions.selectedItem}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Selected ${versions.selectedItem}", Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { play.text = "ما فيش نت" }
+                runOnUiThread { play.text = "No internet" }
             }
         }.start()
     }
