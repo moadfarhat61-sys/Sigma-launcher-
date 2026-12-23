@@ -11,49 +11,6 @@ import android.widget.*
 import org.json.JSONObject
 import java.net.URL
 
-class Scenery(context: Context) : View(context) {
-    private val p = Paint()
-
-    override fun onDraw(cv: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        p.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(
-            Color.parseColor("#070416"), Color.parseColor("#24105A"), Color.parseColor("#7C3AED")
-        ), null, Shader.TileMode.CLAMP)
-        cv.drawRect(0f, 0f, w, h, p)
-        p.shader = null
-
-        val r = java.util.Random(7)
-        p.color = Color.parseColor("#AAFFFFFF")
-        repeat(80) {
-            val x = r.nextFloat() * w
-            val y = r.nextFloat() * h * 0.55f
-            cv.drawRect(x, y, x + 4, y + 4, p)
-        }
-        p.color = Color.parseColor("#E9D5FF")
-        cv.drawRect(w * 0.12f, h * 0.18f, w * 0.12f + h * 0.13f, h * 0.31f, p)
-
-        hills(cv, r, "#3B1C78", 0.60f)
-        hills(cv, r, "#241052", 0.70f)
-        hills(cv, r, "#10082A", 0.82f)
-    }
-
-    private fun hills(cv: Canvas, r: java.util.Random, color: String, base: Float) {
-        val s = height / 14f
-        var x = 0f
-        var top = height * base
-        while (x < width) {
-            top = (top + (r.nextInt(3) - 1) * s * 0.6f)
-                .coerceIn(height * (base - 0.12f), height * (base + 0.06f))
-            p.color = Color.parseColor(color)
-            cv.drawRect(x, top, x + s, height.toFloat(), p)
-            p.color = Color.parseColor("#5522D3EE")
-            cv.drawRect(x, top, x + s, top + 5, p)
-            x += s
-        }
-    }
-}
-
 class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -81,10 +38,10 @@ class MainActivity : Activity() {
         }
         val menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(14), dp(12), dp(12))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        menu.addView(label("Σ  Player", 20f))
-        menu.addView(label("Offline", 12f, "#22D3EE"))
+        menu.addView(label("Σ  Player", 18f))
+        menu.addView(label("Offline", 11f, "#22D3EE"))
 
         val title = label("SIGMA", 54f).apply {
             letterSpacing = 0.2f
@@ -96,9 +53,9 @@ class MainActivity : Activity() {
         val names = listOf("▶  Play", "📦  Installations", "🎨  Skins", "📰  News", "⚙  Settings")
         val items = mutableListOf<TextView>()
         names.forEachIndexed { i, name ->
-            val item = label(name, 14f)
+            val item = label(name, 13f)
             item.gravity = Gravity.CENTER_VERTICAL
-            item.setPadding(dp(14), 0, 0, 0)
+            item.setPadding(dp(12), 0, 0, 0)
             item.background = if (i == 0) box("#2A1760", "#22D3EE") else box("#00000000")
             item.setOnClickListener {
                 items.forEach { it.background = box("#00000000") }
@@ -108,7 +65,7 @@ class MainActivity : Activity() {
                 subtitle.text = if (i == 0) "LAUNCHER" else "COMING SOON"
             }
             items.add(item)
-            menu.addView(item, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            menu.addView(item, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
         }
 
         val main = FrameLayout(this)
@@ -158,9 +115,10 @@ class MainActivity : Activity() {
             setMargins(dp(20), 0, dp(20), dp(14))
         })
 
-        root.addView(ScrollView(this).apply { addView(menu) }, LinearLayout.LayoutParams(dp(200), -1))
+        root.addView(ScrollView(this).apply { addView(menu) }, LinearLayout.LayoutParams(dp(180), -1))
         root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
         setContentView(root)
+        SettingsPage.attach(this, main, items[4])
 
         val prefs = getPreferences(Context.MODE_PRIVATE)
         Thread {
@@ -178,7 +136,7 @@ class MainActivity : Activity() {
                     play.setOnClickListener {
                         val v = versions.selectedItem.toString()
                         prefs.edit().putString("version", v).apply()
-                      Downloader.start(this, v, play)
+                        Downloader.start(this, v, play)
                     }
                 }
             } catch (e: Exception) {
