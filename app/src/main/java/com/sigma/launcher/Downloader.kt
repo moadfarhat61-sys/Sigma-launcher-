@@ -5,15 +5,22 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+private class Item(val url: String, val file: File, val size: Long)
 
 object Downloader {
-    private var busy = false
+    @Volatile private var busy = false
 
     fun start(activity: Activity, version: String, button: TextView) {
         if (busy) return
         busy = true
+        button.keepScreenOn = true
         fun show(t: String) = activity.runOnUiThread { button.text = t }
-        show("0%")
+        show("CHECKING...")
 
         Thread {
             try {
@@ -25,45 +32,62 @@ object Downloader {
                     .getString("url")
                 val info = JSONObject(URL(url).readText())
                 val dir = File(activity.getExternalFilesDir(null), "minecraft")
+                val items = mutableListOf<Item>()
 
-                val files = mutableListOf<Pair<JSONObject, File>>()
-                files.add(info.getJSONObject("downloads").getJSONObject("client") to
+                fun add(o: JSONObject, file: File) =
+                    items.add(Item(o.getString("url"), file, o.getLong("size")))
+
+                add(info.getJSONObject("downloads").getJSONObject("client"),
                     File(dir, "versions/$version/$version.jar"))
+
                 val libs = info.getJSONArray("libraries")
                 for (i in 0 until libs.length()) {
                     val a = libs.getJSONObject(i).optJSONObject("downloads")
                         ?.optJSONObject("artifact") ?: continue
-                    files.add(a to File(dir, "libraries/" + a.getString("path")))
+                    add(a, File(dir, "libraries/" + a.getString("path")))
                 }
 
-                val total = files.sumOf { it.first.getLong("size") }
-                var done = 0L
-                var last = 0
-                for ((a, file) in files) {
-                    val size = a.getLong("size")
-                    if (file.length() == size) {
-                        done += size
-                        continue
-                    }
-                    file.parentFile?.mkdirs()
-                    URL(a.getString("url")).openStream().use { input ->
-                        file.outputStream().use { out ->
-                            val buf = ByteArray(65536)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                done += n
-                                val percent = (done * 100 / total).toInt()
-                                if (percent != last) {
-                                    last = percent
-                                    show("$percent%")
-                                }
-                            }
-                        }
-                    }
+                val index = info.getJSONObject("assetIndex")
+                val text = URL(index.getString("url")).readText()
+                val indexFile = File(dir, "assets/indexes/" + index.getString("id") + ".json")
+                indexFile.parentFile?.mkdirs()
+                indexFile.writeText(text)
+
+                val objects = JSONObject(text).getJSONObject("objects")
+                for (name in objects.keys()) {
+                    val o = objects.getJSONObject(name)
+                    val hash = o.getString("hash")
+                    val path = hash.take(2) + "/" + hash
+                    items.add(Item("https://resources.download.minecraft.net/$path",
+                        File(dir, "assets/objects/$path"), o.getLong("size")))
                 }
-                show("DOWNLOADED ✓")
+
+                val all = items.distinctBy { it.file.path }
+                val total = all.sumOf { it.size }
+                val done = AtomicLong()
+                val last = AtomicInteger(-1)
+
+                val pool = Executors.newFixedThreadPool(8)
+                try {
+                    pool.invokeAll(all.map { item ->
+                        Callable {
+                            if (item.file.length() != item.size) {
+                                item.file.parentFile?.mkdirs()
+                                val temp = File(item.file.path + ".part")
+                                URL(item.url).openStream().use { input ->
+                                    temp.outputStream().use { input.copyTo(it) }
+                                }
+                                check(temp.length() == item.size)
+                                temp.renameTo(item.file)
+                            }
+                            val percent = (done.addAndGet(item.size) * 100 / total).toInt()
+                            if (last.getAndSet(percent) != percent) show("$percent%")
+                        }
+                    }).forEach { it.get() }
+                } finally {
+                    pool.shutdown()
+                }
+                show("READY ✓")
             } catch (e: Exception) {
                 show("RETRY")
             }
