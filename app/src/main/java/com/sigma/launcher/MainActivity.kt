@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         }
 
         val main = FrameLayout(this)
-        main.addView(Scenery(this))
+        main.addView(scene(this))
 
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(title)
