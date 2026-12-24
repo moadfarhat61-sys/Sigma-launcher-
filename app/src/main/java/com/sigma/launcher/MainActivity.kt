@@ -145,8 +145,8 @@ class MainActivity : Activity() {
         SettingsPage.attach(this, content, gear)
 
         fun home() { content.getChildAt(content.childCount - 1).visibility = View.GONE }
-        items[0].setOnClickListener { home() }
-        items[1].setOnClickListener { home(); versions.performClick() }
+        items[0].setOnClickListener { home(); VersionsPage.close(content) }
+        items[1].setOnClickListener { home(); VersionsPage.open(this, content, versions) }
         items[2].setOnClickListener { soon() }
         items[3].setOnClickListener { soon() }
         items[4].setOnClickListener {
