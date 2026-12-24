@@ -7,6 +7,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fix image name
+        run: |
+          cd app/src/main/res/raw
+          for f in [0-9]*.gif; do
+            [ -e "$f" ] || continue
+            if [ -f background.gif ]; then git rm "$f"; else git mv "$f" background.gif; fi
+          done
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git diff --cached --quiet || (git commit -m "Fix image name" && git push)
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -16,14 +26,6 @@ jobs:
           gradle-version: "8.9"
       - name: Fixed signing key
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            git config user.name "github-actions"
-            git config user.email "github-actions@users.noreply.github.com"
-            git add debug.keystore
-            git commit -m "Add debug key"
-            git push
-          fi
           mkdir -p ~/.android
           cp debug.keystore ~/.android/debug.keystore
       - run: gradle assembleDebug
