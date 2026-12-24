@@ -1,126 +1,158 @@
 package com.sigma.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.*
 import android.widget.*
 import org.json.JSONObject
 import java.net.URL
+import kotlin.math.sin
+
+class Petals(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val t = (SystemClock.uptimeMillis() % 600000) / 1000f
+        for (i in 0..34) {
+            val fall = (t * (0.05f + i % 5 * 0.012f) + i * 0.137f) % 1f
+            val x = (i * 0.618f % 1f) * width + sin(t + i) * 30
+            val y = fall * height
+            paint.color = Color.parseColor(if (i % 2 == 0) "#CCF9A8D4" else "#CCF472B6")
+            c.save()
+            c.rotate(t * 60 + i * 40, x, y)
+            c.drawOval(x - 9, y - 5, x + 9, y + 5, paint)
+            c.restore()
+        }
+        postInvalidateOnAnimation()
+    }
+}
 
 class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun box(c: String, stroke: String? = null) = GradientDrawable().apply {
-        setColor(Color.parseColor(c))
-        cornerRadius = dp(14).toFloat()
-        if (stroke != null) setStroke(dp(2), Color.parseColor(stroke))
+    private fun glass(color: String = "#D0111A33", stroke: String = "#66F9A8D4") = GradientDrawable().apply {
+        setColor(Color.parseColor(color))
+        cornerRadius = dp(18).toFloat()
+        setStroke(dp(1), Color.parseColor(stroke))
     }
 
-    private fun label(t: String, size: Float, c: String = "#FFFFFF") = TextView(this).apply {
+    private fun label(t: String, size: Float, color: String = "#FFFFFF") = TextView(this).apply {
         text = t
         textSize = size
-        setTextColor(Color.parseColor(c))
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        setTextColor(Color.parseColor(color))
+        gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
     }
+
+    private fun soon() = Toast.makeText(this, "Coming soon", Toast.LENGTH_SHORT).show()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val prefs = getPreferences(Context.MODE_PRIVATE)
 
-        val root = LinearLayout(this).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setBackgroundColor(Color.parseColor("#0D0B16"))
+        val root = FrameLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        root.addView(Scene(this))
+        root.addView(Petals(this))
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
         }
+        root.addView(screen)
+
+        // top bar
+        val top = LinearLayout(this).apply {
+            background = glass()
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(4), dp(12), dp(4))
+        }
+        val avatar = label("Σ", 20f).apply { background = glass("#EC4899", "#FFFFFF") }
+        top.addView(avatar, LinearLayout.LayoutParams(dp(38), dp(38)))
+        val account = label("", 12f).apply {
+            gravity = Gravity.START
+            setPadding(dp(10), 0, 0, 0)
+            text = "${prefs.getString("player", "Player")}\nOffline account"
+        }
+        account.setOnClickListener {
+            val input = EditText(this)
+            input.setText(prefs.getString("player", "Player"))
+            AlertDialog.Builder(this).setTitle("Player name").setView(input)
+                .setPositiveButton("Save") { _, _ ->
+                    val name = input.text.toString().trim().ifEmpty { "Player" }
+                    prefs.edit().putString("player", name).apply()
+                    account.text = "$name\nOffline account"
+                }.show()
+        }
+        top.addView(account)
+        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val skins = label("👕 Skins", 12f).apply { setOnClickListener { soon() } }
+        top.addView(skins, LinearLayout.LayoutParams(dp(80), -1))
+        val gear = label("⚙", 26f)
+        top.addView(gear, LinearLayout.LayoutParams(dp(44), -1))
+        screen.addView(top, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            setMargins(dp(8), dp(6), dp(8), dp(6))
+        })
+
+        val row = LinearLayout(this)
+        screen.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // left menu
         val menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = glass()
+            setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        menu.addView(label("Σ  Player", 18f))
-        menu.addView(label("Offline", 11f, "#22D3EE"))
+        row.addView(menu, LinearLayout.LayoutParams(dp(82), -1).apply { setMargins(dp(8), 0, 0, dp(8)) })
+        val items = listOf("🏠\nHome", "📦\nVersions", "🧩\nMods", "🎮\nControls", "📁\nFolder")
+            .map { label(it, 11f) }
+        items.forEach { menu.addView(it, LinearLayout.LayoutParams(-1, 0, 1f)) }
+        items[0].background = glass("#66EC4899")
 
-        val title = label("SIGMA", 54f).apply {
-            letterSpacing = 0.2f
-            gravity = Gravity.CENTER
-            setShadowLayer(24f, 0f, 8f, Color.parseColor("#22D3EE"))
-        }
-        val subtitle = label("LAUNCHER", 16f, "#C4B5FD").apply { gravity = Gravity.CENTER }
-
-        val names = listOf("▶  Play", "📦  Installations", "🎨  Skins", "📰  News", "⚙  Settings")
-        val items = mutableListOf<TextView>()
-        names.forEachIndexed { i, name ->
-            val item = label(name, 13f)
-            item.gravity = Gravity.CENTER_VERTICAL
-            item.setPadding(dp(12), 0, 0, 0)
-            item.background = if (i == 0) box("#2A1760", "#22D3EE") else box("#00000000")
-            item.setOnClickListener {
-                items.forEach { it.background = box("#00000000") }
-                item.background = box("#2A1760", "#22D3EE")
-                title.text = if (i == 0) "SIGMA" else name.substringAfter("  ").uppercase()
-                title.textSize = if (i == 0) 54f else 30f
-                subtitle.text = if (i == 0) "LAUNCHER" else "COMING SOON"
-            }
-            items.add(item)
-            menu.addView(item, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
-        }
-
-        val main = FrameLayout(this)
-        main.addView(Scene(this))
-
-        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        header.addView(title)
-        header.addView(subtitle)
-        main.addView(header, FrameLayout.LayoutParams(-1, -2).apply { topMargin = dp(64) })
-
-        val top = LinearLayout(this)
-        for (name in listOf("FILES", "SERVERS")) {
-            val b = label(name, 13f)
-            b.gravity = Gravity.CENTER
-            b.background = box("#AA17132B", "#7C3AED")
-            b.setOnClickListener { Toast.makeText(this, "Coming soon", Toast.LENGTH_SHORT).show() }
-            top.addView(b, LinearLayout.LayoutParams(dp(100), dp(40)).apply { marginStart = dp(10) })
-        }
-        main.addView(top, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT).apply {
-            setMargins(0, dp(12), dp(14), 0)
+        val content = FrameLayout(this)
+        row.addView(content, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            setMargins(dp(8), 0, dp(8), dp(8))
         })
 
+        val title = label("SIGMA LAUNCHER", 34f).apply {
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+            setShadowLayer(20f, 0f, 6f, Color.parseColor("#EC4899"))
+        }
+        content.addView(title, FrameLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        // bottom bar
+        val bottom = LinearLayout(this).apply {
+            background = glass()
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+        }
+        bottom.addView(label("🌸", 26f))
         val versions = Spinner(this)
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = box("#DD17132B", "#7C3AED")
-            setPadding(dp(14), dp(6), dp(10), dp(2))
-        }
-        card.addView(label("Selected Version", 11f, "#A5A0C0"))
-        card.addView(versions, LinearLayout.LayoutParams(-1, dp(40)))
+        bottom.addView(versions, LinearLayout.LayoutParams(dp(150), -1).apply { marginStart = dp(8) })
+        val versionGear = label("⚙", 24f).apply { setOnClickListener { gear.performClick() } }
+        bottom.addView(versionGear, LinearLayout.LayoutParams(dp(44), -1))
+        bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val play = label("LOADING...", 18f).apply { background = glass("#EC4899", "#FFFFFF") }
+        bottom.addView(play, LinearLayout.LayoutParams(dp(170), -1))
+        content.addView(bottom, FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM))
 
-        val play = label("LOADING...", 24f).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#06B6D4"), Color.parseColor("#8B5CF6"))
-            ).apply {
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(2), Color.parseColor("#A5F3FC"))
-            }
-        }
-
-        val bottom = LinearLayout(this)
-        bottom.addView(card, LinearLayout.LayoutParams(0, dp(68), 1f))
-        bottom.addView(play, LinearLayout.LayoutParams(dp(210), dp(68)).apply { marginStart = dp(16) })
-        main.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            setMargins(dp(20), 0, dp(20), dp(14))
-        })
-
-        root.addView(ScrollView(this).apply { addView(menu) }, LinearLayout.LayoutParams(dp(180), -1))
-        root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
         setContentView(root)
-        SettingsPage.attach(this, main, items[4])
+        SettingsPage.attach(this, content, gear)
 
-        val prefs = getPreferences(Context.MODE_PRIVATE)
+        fun home() { content.getChildAt(content.childCount - 1).visibility = View.GONE }
+        items[0].setOnClickListener { home() }
+        items[1].setOnClickListener { home(); versions.performClick() }
+        items[2].setOnClickListener { soon() }
+        items[3].setOnClickListener { soon() }
+        items[4].setOnClickListener {
+            Toast.makeText(this, getExternalFilesDir(null)?.path, Toast.LENGTH_LONG).show()
+        }
+
         Thread {
             try {
                 val json = URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").readText()
@@ -132,7 +164,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     versions.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, list)
                     versions.setSelection(list.indexOf(prefs.getString("version", "")).coerceAtLeast(0))
-                    play.text = "PLAY"
+                    play.text = "Launch Game"
                     play.setOnClickListener {
                         val v = versions.selectedItem.toString()
                         prefs.edit().putString("version", v).apply()
